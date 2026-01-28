@@ -1,92 +1,116 @@
-# Face Liveness Detection - Android App & Backend Integration
+# Face Liveness Detection - Android Application
 
-This repository contains the complete Android application for Face Liveness Detection, including the integration pipeline for TensorFlow Lite models.
+**Aadhaar-Grade Biometric Authentication System**
 
-## 📌 Project Overview
-This app performs on-device face liveness detection to distinguish between real human faces and spoof attempts (photos, screens, masks).
-
-**Key Features:**
-- **Passive Liveness:** Uses a temporal TFLite model to analyze 16-frame video sequences.
-- **Active Liveness:** Detects user blinks and head movements (if enabled).
-- **Face Detection:** Uses MediaPipe Face Detection (Short Range).
-- **Privacy:** All processing happens on-device; no images are sent to a cloud server for inference.
+A production-ready Android application for face liveness detection using on-device machine learning. Built following the immutable backend contract specifications.
 
 ---
 
-## 🏗️ Architecture & Model Pipeline
-The app does NOT use the raw Python backend code directly. Instead, it uses a **converted TFLite model**.
+## 🏗️ Architecture Overview
 
-### 1. The Pipeline
-1.  **Face Detection:** MediaPipe detects faces in the camera stream.
-2.  **Preprocessing:**
-    - The face is cropped and resized to **112x112 pixels**.
-    - Frames are collected into a buffer of **16 frames**.
-    - Pixels are normalized using ImageNet standards.
-3.  **Inference:**
-    - The `liveness.tflite` model receives the tensor `(1, 16, 112, 112, 3)`.
-    - It outputs a score `[spoof_prob, live_prob]`.
-4.  **Decision:**
-    - If `live_prob > 0.55`, the user is considered "Live".
+### **Core Components**
+- **LivenessEngine.kt** - Main orchestrator implementing state machine logic
+- **Preprocessor.kt** - Tensor preprocessing following exact contract specifications  
+- **TFLiteRunner.kt** - TensorFlow Lite model inference
+- **BlinkDetector.kt** - Active liveness detection using Eye Aspect Ratio (EAR)
+- **LivenessConfig.kt** - Immutable configuration matching backend contract
+
+### **UI Components**
+- **SplashScreen** - Premium animated splash with logo
+- **LandingScreen** - Trust-oriented onboarding with features and FAQ
+- **CameraScreen** - Real-time liveness detection with CameraX
+- **ResultScreen** - Success/failure states with smooth animations
 
 ---
 
-## �️ Backend to Android Conversion Guide
-The backend team produces the model in Python (TensorFlow/Keras or PyTorch). This must be converted to `.tflite` for Android.
+## 📱 App Flow
 
-### 📝 Model Contract (Strict Requirements)
-The Android app expects the model to strictly follow this contract:
-- **Input Shape:** `(1, 16, 112, 112, 3)` (Batch=1, Frames=16, Height=112, Width=112, Channels=RGB)
-- **Input Type:** `float32`
-- **Normalization:** ImageNet (Mean: `[0.485, 0.456, 0.406]`, Std: `[0.229, 0.224, 0.225]`)
-- **Output Shape:** `(1, 2)` (Probabilities for `[SPOOF, LIVE]`)
-
-### 🔄 How to Convert (Python → TFLite)
-
-#### Option A: Keras/TensorFlow (Recommended)
-If your model is in Keras (`.h5` or SavedModel), use this script to convert it:
-
-```python
-import tensorflow as tf
-
-# 1. Load the trained Keras model
-model = tf.keras.models.load_model("path/to/your_model.h5")
-
-# 2. Convert to TFLite
-converter = tf.lite.TFLiteConverter.from_keras_model(model)
-
-# 3. Apply Optimizations (Optional but recommended)
-converter.optimizations = [tf.lite.Optimize.DEFAULT]
-
-# 4. Convert and Save
-tflite_model = converter.convert()
-
-with open("liveness.tflite", "wb") as f:
-    f.write(tflite_model)
-print("Conversion successful: liveness.tflite")
+```
+Splash (1.5s) → Landing Page → Camera Detection → Result Screen
+                     ↑              ↓
+                     └── Retry ←────┘
 ```
 
-#### Option B: PyTorch → ONNX → TFLite
-If your model is in PyTorch:
-1.  Export to ONNX:
-    ```python
-    import torch
-    dummy_input = torch.randn(1, 16, 112, 112, 3) # Match the input shape!
-    torch.onnx.export(model, dummy_input, "model.onnx", opset_version=13)
-    ```
-2.  Convert ONNX to TensorFlow (using `onnx-tf`).
-3.  Convert TensorFlow to TFLite using the script above.
+### **Detection Pipeline**
+```
+CameraX → Frame → Face Detection (MediaPipe) → Preprocessor → TFLite Model
+                                                      ↓
+Result ← Active Liveness (Blink) ← Decision Logic ← Score
+```
 
 ---
 
-## 📂 Project Structure
-- **`app/src/main/java/`**: Source code (Kotlin).
-- **`app/src/main/assets/`**: Contains the `.tflite` models.
-    - `liveness.tflite`: The converted backend model.
-    - `face_detection_short_range.tflite`: MediaPipe detector.
-- **`app/src/main/res/`**: UI layouts and resources.
+## 🔧 Technical Specifications
 
-## � How to Build
-1.  Open this folder in **Android Studio**.
-2.  Wait for Gradle Sync to complete.
-3.  Connect a device or emulator.
-4.  Click **Run**.
+### **Contract Compliance**
+- **Input Tensor**: `(1, 16, 112, 112, 3)` - Batch, Frames, Height, Width, Channels
+- **Color Format**: RGB (not BGR)
+- **Normalization**: ImageNet standard (mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225])
+- **Temporal Order**: frame[0] = oldest, frame[15] = newest
+- **Decision Threshold**: score ≥ 0.55 → LIVE
+
+### **Performance Requirements**
+- **Frame Processing**: ≤ 50ms per frame
+- **Model Inference**: ≤ 30ms
+- **Memory Usage**: ≤ 100MB peak
+- **UI Thread**: Never blocked (0ms tolerance)
+
+### **Security Features**
+- **100% On-Device**: No server calls for inference
+- **No Data Persistence**: Biometric data never stored
+- **Memory Clearing**: Automatic cleanup after processing
+- **Anti-Tampering**: Input validation and bounds checking
+
+---
+
+## 🚀 Getting Started
+
+### **Prerequisites**
+- Android Studio Iguana or later
+- Android SDK 34 (Android 14)
+- Java 17 (Required for Gradle 8.0+)
+- Gradle 8.0+
+
+### **Setup Instructions**
+
+1. **Clone and Open Project**
+   ```bash
+   # Open the 'android' folder in Android Studio
+   cd android/
+   ./gradlew build
+   ```
+
+2. **Configure JDK (Important)**
+   - In Android Studio: **Settings → Build Tools → Gradle**
+   - Set **Gradle JDK** to **"jbr-17"** or **"Embedded JDK (version 17)"**
+   - This prevents Java version compatibility issues (Source Compatibility is set to JavaVersion.VERSION_17).
+
+3. **Verify Assets**
+   - **Logos**: Ensure `app_logo.png` and `yellowsense_logo.png` are present in `app/src/main/res/drawable/`.
+   - **Models**:
+     - `liveness.tflite`: The converted backend model (Must be in `app/src/main/assets/`).
+     - `face_detection_short_range.tflite`: MediaPipe detector (Must be in `app/src/main/assets/`).
+     - `face_landmarker.task`: MediaPipe task file (Must be in `app/src/main/assets/`).
+
+4. **Build and Run**
+   ```bash
+   ./gradlew assembleDebug
+   adb install app/build/outputs/apk/debug/app-debug.apk
+   ```
+
+### **Dependencies**
+```gradle
+// Core Android
+implementation 'androidx.core:core-ktx:1.12.0'
+implementation 'androidx.lifecycle:lifecycle-runtime-ktx:2.7.0'
+implementation 'androidx.activity:activity-compose:1.8.2'
+
+// Camera
+implementation 'androidx.camera:camera-core:1.3.1'
+implementation 'androidx.camera:camera-camera2:1.3.1'
+
+// ML Pipeline
+implementation "com.google.mediapipe:tasks-vision:0.10.14"
+implementation 'org.tensorflow:tensorflow-lite:2.14.0'
+implementation 'org.tensorflow:tensorflow-lite-gpu:2.14.0'
+```
