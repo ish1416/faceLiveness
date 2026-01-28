@@ -1,0 +1,182 @@
+ = TensorFlow Lite (.tflite) Model Guide
+ :toc:
+ :doctype: book
+ :icons: font
+ 
+ == Overview
+ This app uses a TensorFlow Lite model file `liveness.tflite` to score face liveness on-device. The Android pipeline performs face detection, alignment, cropping, temporal stacking of frames, normalization, and then runs inference against the `.tflite` model to obtain a final liveness score.
+ 
+ - Model file location (Android assets):
+   - `android/app/src/main/assets/liveness.tflite`
+ - Other vision models (assets):
+   - `android/app/src/main/assets/face_detection_short_range.tflite` (MediaPipe)
+   - `android/app/src/main/assets/face_landmarker.task` (MediaPipe Task file)
+ 
+ == What We Need From Backend
+ - Deliver only the `.tflite` model (no backend code or pipeline inside the `.tflite`).
+ - The app already implements the pipeline: detection, preprocessing, and decision logic.
+ - The model must accept the exact input tensor and return the expected output.
+ 
+ [NOTE]
+ The `.tflite` file is a standalone inference artifact. It does not (and should not) include preprocessing steps or camera pipelines. Those are implemented in the Android app.
+ 
+ == Model Contract
+ - Input tensor (float32): `(1, 16, 112, 112, 3)` = [batch][frames][height][width][channels]
+ - Channel order: RGB
+ - Normalization: ImageNet
+   - mean = `[0.485, 0.456, 0.406]`
+   - std  = `[0.229, 0.224, 0.225]`
+ - Temporal order: frame[0] = oldest, frame[15] = newest
+ - Output tensor (float32): `(1, 2)` = `[spoof_prob, live_prob]`
+ 
+ == How the App Uses the Model
+ - Loads the TFLite interpreter from assets and runs inference on a `ByteBuffer`.
+ - Preprocessing stacks 16 aligned face crops (112×112 RGB) into the required layout and normalization.
+ 
+ Code references:
+ - TFLite runner: [TFLiteRunner.kt](file:///Users/atharvsoni/Desktop/new_face_liveness/android/app/src/main/java/com/aadhaar/faceliveness/core/TFLiteRunner.kt)
+ - Preprocessing: [Preprocessor.kt](file:///Users/atharvsoni/Desktop/new_face_liveness/android/app/src/main/java/com/aadhaar/faceliveness/core/Preprocessor.kt)
+ - Config (shapes, normalization): [LivenessConfig.kt](file:///Users/atharvsoni/Desktop/new_face_liveness/android/app/src/main/java/com/aadhaar/faceliveness/core/LivenessConfig.kt)
+ 
+ == Conversion to `.tflite`
+ You can produce a `.tflite` model from several sources. Below are two common paths.
+ 
+ === A) TensorFlow / Keras → TFLite (Recommended)
+ . Ensure your model’s input shape is `(16, 112, 112, 3)` (per-sample), and outputs 2 logits or probabilities.
+ . Export the model as a SavedModel or a Keras `.h5`.
+ . Convert using TFLite converter.
+ 
+ Example (Python):
+ ----
+ import tensorflow as tf
+ 
+ # Load a trained Keras model (binary live/spoof with 2 outputs)
+ model = tf.keras.models.load_model("path/to/your_model.h5")
+ 
+ # Optional: set concrete input signature if using SavedModel
+ # Ensure input dtype=float32 and shape: (None, 16, 112, 112, 3)
+ 
+ converter = tf.lite.TFLiteConverter.from_keras_model(model)
+ 
+ # Optimization (choose one or more depending on needs)
+ converter.optimizations = [tf.lite.Optimize.DEFAULT]
+ 
+ # Dynamic range quantization (fast, no calibration data)
+ # Uncomment if desired:
+ # tflite_model = converter.convert()
+ 
+ # Full float (no quantization):
+ tflite_model = converter.convert()
+ 
+ with open("liveness.tflite", "wb") as f:
+     f.write(tflite_model)
+ ----
+ 
+ [TIP]
+ If you need full-integer quantization for DSP/edge, provide a calibration dataset and use representative datasets in the converter. Ensure the Android side updates the interpreter options accordingly if you produce int8 input/outputs.
+ 
+ === B) PyTorch → ONNX → TensorFlow → TFLite
+ If the training stack is PyTorch, export to ONNX, import/replicate in TensorFlow/Keras, then convert:
+ 
+ . Export PyTorch model to ONNX with input shape `(1, 16, 112, 112, 3)` and float32.
+ . Re-implement the network in TensorFlow/Keras (matching layers and output semantics) or use a compatible ONNX→TF path.
+ . Convert to TFLite using the TensorFlow Lite converter (same as above).
+ 
+ Example (PyTorch to ONNX):
+ ----
+ import torch
+ dummy = torch.randn(1, 16, 112, 112, 3)  # channels-last if your model supports it
+ torch.onnx.export(
+     model, dummy, "liveness.onnx",
+     input_names=["input"], output_names=["output"],
+     opset_version=13, do_constant_folding=True
+ )
+ ----
+ 
+ Then rebuild the model in TF/Keras (ensuring output `(1, 2)`) and run the Keras→TFLite conversion (as shown above).
+ 
+ == Quantization Options
+ - Float32 (baseline): simplest to integrate, matches current Android app assumptions.
+ - Dynamic Range Quantization: smaller/faster, no calibration data; still float inputs.
+ - Full Integer Quantization (int8): smallest and fastest; requires representative dataset and Android changes if inputs/outputs become int8.
+ 
+ [IMPORTANT]
+ The current Android implementation assumes float32 input and float32 output. If you change to int8, coordinate with Android to update preprocessing buffer types and interpreter options.
+ 
+ == Deliverables Checklist for Backend
+ - `liveness.tflite` (float32 input, float32 output; shape as specified).
+ - Model card summarizing training data and intended use (optional but recommended).
+ - Brief note confirming:
+   - Input shape `(1,16,112,112,3)` RGB, normalized with ImageNet stats.
+   - Output `(1,2)` = `[spoof_prob, live_prob]`.
+ 
+ == From-Scratch Backend Deliverables (to minimize Android work)
+ Provide the following artifacts so the Android app team can integrate with minimal changes:
+ 
+ .Core Liveness Model
+ - `liveness.tflite` meeting the model contract above (float32 inputs/outputs).
+ - `liveness_model.json` metadata with:
+   - `model_name`, `version`, `date`, `framework`, `commit_hash`.
+   - `input_shape`: `[1,16,112,112,3]`, `dtype`: `float32`, `color_order`: `RGB`.
+   - `normalization`: `mean=[0.485,0.456,0.406]`, `std=[0.229,0.224,0.225]`.
+   - `temporal_order`: oldest→newest.
+   - `output_semantics`: `[spoof_prob, live_prob]`.
+   - `thresholds`: `passive=0.55`, `high_confidence=0.75` (or your recommended).
+ 
+ .Vision Assets (Face Detection/Landmarks)
+ - MediaPipe Face Detection Short-Range `.tflite` (or equivalent) and version info.
+ - MediaPipe Face Landmarker `.task` (or equivalent) and version info.
+ - If alternative detectors are preferred, supply compatible `.tflite`/`.task` files and a brief API/shape note.
+   - We currently use:
+     - [face_detection_short_range.tflite](file:///Users/atharvsoni/Desktop/new_face_liveness/android/app/src/main/assets/face_detection_short_range.tflite)
+     - [face_landmarker.task](file:///Users/atharvsoni/Desktop/new_face_liveness/android/app/src/main/assets/face_landmarker.task)
+ 
+ .Preprocessing Specification (exact, immutable)
+ - Document the mobile preprocessing steps (we already implement these):
+   - Uniform sample to 16 frames (oldest→newest).
+   - For each frame: aligned face crop → resize to 112×112.
+   - RGB channel extraction; ImageNet normalization.
+   - Pack layout `[batch][frame][height][width][channel]` as float32.
+ - If you require any deviation (e.g., BGR, different normalization, different frame count), specify clearly and provide updated `liveness_model.json`.
+ 
+ .Conversion + Reproducibility
+ - Original training artifact (Keras SavedModel/.h5 or ONNX) for reproducibility.
+ - Conversion script used to produce `.tflite` (CLI or Python).
+ - Quantization recipe and representative dataset (if int8).
+ - Versioned dependencies (TF/TFLite/PyTorch/ONNX versions).
+ 
+ .Validation Materials
+ - 5–10 short test sequences (MP4 or frame folders) with expected `[spoof_prob, live_prob]`.
+ - A CSV/JSON with file name → expected score(s).
+ - Performance expectations: target latency per sample, memory footprint.
+ 
+ .Licensing and Redistribution
+ - License terms for shipping the model and vision assets inside the app.
+ - Any attribution requirements.
+ 
+ [NOTE]
+ If you plan to deliver quantized (int8) models, coordinate with Android to adjust interpreter options and buffer types. Our current implementation assumes float32.
+ 
+ == Validation Steps
+ . Confirm input and output tensor shapes using Android logs:
+   - App logs input/output shapes on interpreter creation.
+ . Smoke test on device:
+   - Launch app, perform a quick liveness run.
+ . Check score semantics:
+   - Ensure `live_prob` makes sense; thresholds are in `LivenessConfig`.
+ 
+ == FAQ
+ Q: Do you need only the model in `.tflite`, or the whole backend with pipeline inside it?
+ 
+ A: Ideally, only the `.tflite` inference model plus the standard vision assets. The Android app already implements detection, alignment, cropping, temporal stacking, normalization, and decision logic. Delivering preprocessing inside the `.tflite` is *not* recommended; it complicates portability. If you must embed preprocessing, provide precise metadata and we will update the Android client accordingly.
+ 
+ == Android Usage Snippets (References)
+ - Model load and inference:
+   - [TFLiteRunner.kt](file:///Users/atharvsoni/Desktop/new_face_liveness/android/app/src/main/java/com/aadhaar/faceliveness/core/TFLiteRunner.kt#L23-L41)
+   - [TFLiteRunner.kt](file:///Users/atharvsoni/Desktop/new_face_liveness/android/app/src/main/java/com/aadhaar/faceliveness/core/TFLiteRunner.kt#L58-L91)
+ - Preprocessing (stacking, normalization, buffer creation):
+   - [Preprocessor.kt](file:///Users/atharvsoni/Desktop/new_face_liveness/android/app/src/main/java/com/aadhaar/faceliveness/core/Preprocessor.kt#L13-L71)
+   - [Preprocessor.kt](file:///Users/atharvsoni/Desktop/new_face_liveness/android/app/src/main/java/com/aadhaar/faceliveness/core/Preprocessor.kt#L73-L89)
+ - Immutable config (shapes, thresholds):
+   - [LivenessConfig.kt](file:///Users/atharvsoni/Desktop/new_face_liveness/android/app/src/main/java/com/aadhaar/faceliveness/core/LivenessConfig.kt#L8-L20)
+ 

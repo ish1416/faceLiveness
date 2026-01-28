@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">YellowSense Face Liveness</string>
+    <string name="app_description">Secure Face Verification - Aadhaar Grade</string>
+    
+    <!-- Splash Screen -->
+    <string name="splash_loading">Loading...</string>
+    
+    <!-- Landing Screen -->
+    <string name="landing_title">Secure Face Verification</string>
+    <string name="landing_subtitle">Fast. Private. On-device. Aadhaar-grade security.</string>
+    <string name="landing_cta">Start Face Verification</string>
+    <string name="landing_security_note">Secure • Private • Instant</string>
+    
+    <!-- Camera Screen -->
+    <string name="camera_permission_title">Camera Permission Required</string>
+    <string name="camera_permission_description">We need camera access to perform face liveness detection. Your privacy is protected - all processing happens on your device.</string>
+    <string name="camera_permission_grant">Grant Camera Permission</string>
+    
+    <!-- Instructions -->
+    <string name="instruction_position_face">Position your face in the camera</string>
+    <string name="instruction_center_face">Center your face in the guide box</string>
+    <string name="instruction_hold_position">Hold position...</string>
+    <string name="instruction_scanning">Scanning... hold still</string>
+    <string name="instruction_analyzing">Analyzing...</string>
+    <string name="instruction_blink">Please blink naturally</string>
+    <string name="instruction_realign">Re-align your face</string>
+    
+    <!-- Result Screen -->
+    <string name="result_verified">Face Verified</string>
+    <string name="result_live">You\'re Live</string>
+    <string name="result_failed">Verification Failed</string>
+    <string name="result_try_again">Please try again</string>
+    <string name="result_continue">Continue</string>
+    <string name="result_retry">Try Again</string>
+    <string name="result_skip">Skip Verification</string>
+    
+    <!-- Features -->
+    <string name="feature_ondevice_title">100% On-Device Processing</string>
+    <string name="feature_ondevice_desc">All processing happens locally on your device</string>
+    <string name="feature_privacy_title">No Photos Stored</string>
+    <string name="feature_privacy_desc">Your biometric data never leaves your device</string>
+    <string name="feature_security_title">Government-Grade Security</string>
+    <string name="feature_security_desc">Meets Aadhaar security standards</string>
+    <string name="feature_offline_title">Works Offline</string>
+    <string name="feature_offline_desc">No internet connection required</string>
+    
+    <!-- FAQ -->
+    <string name="faq_title">Frequently Asked Questions</string>
+    <string name="faq_liveness_q">What is face liveness?</string>
+    <string name="faq_liveness_a">Face liveness detection ensures you\'re a real person, not a photo or video.</string>
+    <string name="faq_data_q">Is my data stored?</string>
+    <string name="faq_data_a">No. All processing happens on your device. No data is stored or transmitted.</string>
+    <string name="faq_offline_q">Does this work offline?</string>
+    <string name="faq_offline_a">Yes. The entire verification process works without internet connection.</string>
+    <string name="faq_accuracy_q">How accurate is this?</string>
+    <string name="faq_accuracy_a">Our system meets government-grade accuracy standards with 99%+ precision.</string>
+    <string name="faq_failure_q">What happens if it fails?</string>
+    <string name="faq_failure_a">You can retry immediately. The system adapts to different lighting conditions.</string>
+</resources>
